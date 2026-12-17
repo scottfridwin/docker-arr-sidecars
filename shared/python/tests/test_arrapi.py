@@ -173,6 +173,55 @@ class TestArrApi(unittest.TestCase):
             [{"format": 17, "name": "HEVC", "score": 5}],
         )
 
+    @patch("shared.python.arrapi.arr_api_attempt")
+    @patch("shared.python.arrapi.arr_api_request")
+    @patch("shared.python.arrapi.read_json_file")
+    def test_update_object_config_merges_existing_settings_without_host_credentials(
+        self, read_mock, request_mock, attempt_mock
+    ):
+        configured = {"id": 1, "logLevel": "debug"}
+        existing = {
+            "id": 1,
+            "logLevel": "info",
+            "oidcAuthority": "",
+            "oidcClientSecret": "********",
+            "futureSetting": "preserved",
+            "username": "scott",
+            "password": "hashed-password",
+            "passwordConfirmation": "",
+            "apiKey": "sensitive-api-key",
+            "optionalSetting": None,
+        }
+        read_mock.return_value = configured
+        request_mock.side_effect = lambda _method, _path: state_module.set_state("arrApiResponse", existing)
+        state_module.init_state()
+
+        update_arr_config("/config/host.json", "config/host", "Host")
+
+        request_mock.assert_called_once_with("GET", "config/host")
+        method, url, payload = attempt_mock.call_args.args
+        payload_data = json.loads(payload)
+        self.assertEqual((method, url), ("PUT", "config/host"))
+        self.assertEqual(payload_data["logLevel"], "debug")
+        self.assertEqual(payload_data["futureSetting"], "preserved")
+        self.assertEqual(payload_data["oidcClientSecret"], "********")
+        self.assertNotIn("optionalSetting", payload_data)
+        for key in ("username", "password", "passwordConfirmation", "apiKey"):
+            self.assertNotIn(key, payload_data)
+
+    @patch("shared.python.arrapi.arr_api_attempt")
+    @patch("shared.python.arrapi.arr_api_request")
+    @patch("shared.python.arrapi.read_json_file")
+    def test_update_object_config_fails_when_get_response_is_not_an_object(self, read_mock, request_mock, attempt_mock):
+        read_mock.return_value = {"id": 1}
+        request_mock.side_effect = lambda _method, _path: state_module.set_state("arrApiResponse", [])
+        state_module.init_state()
+
+        with self.assertRaises(SystemExit):
+            update_arr_config("/config/host.json", "config/host", "Host")
+
+        attempt_mock.assert_not_called()
+
     def test_get_functional_test_response(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             test_dir = Path(temp_dir)

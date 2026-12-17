@@ -518,6 +518,23 @@ def update_arr_config(json_file: str, api_path: str, setting_name: str) -> None:
                 trace(f"Payload: {payload}")
                 arr_api_attempt("POST", api_path, payload)
     else:
-        debug("Detected JSON object, sending single PUT...")
-        payload = json.dumps(json_data)
+        if not isinstance(json_data, dict):
+            fatal(f"Expected JSON object config at {json_file}")
+
+        debug("Detected JSON object, fetching existing settings before PUT...")
+        arr_api_request("GET", api_path)
+        response = get_state("arrApiResponse")
+
+        if response is None:
+            fatal(f"Empty API response when fetching existing settings at {api_path}")
+        if not isinstance(response, dict):
+            fatal(f"Expected object response when fetching existing settings at {api_path}")
+
+        payload_data = {key: value for key, value in response.items() if value is not None}
+        if api_path == "config/host":
+            for key in ("username", "password", "passwordConfirmation", "apiKey"):
+                if key not in json_data:
+                    payload_data.pop(key, None)
+        payload_data.update(json_data)
+        payload = json.dumps(payload_data)
         arr_api_attempt("PUT", api_path, payload)
