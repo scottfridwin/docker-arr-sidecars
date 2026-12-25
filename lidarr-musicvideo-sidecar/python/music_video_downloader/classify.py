@@ -142,11 +142,14 @@ def split_title(title: str, artist: str) -> tuple[str, bool, list[str]]:
     if len(segments) > 1 and any(_fold(segments[0]).startswith(form) for form in forms):
         has_prefix = True
         segments = segments[1:]
-    elif len(segments) == 1 and (colon := _ARTIST_COLON.match(segments[0])):
+    elif (
+        len(segments) == 1
+        and (colon := _ARTIST_COLON.match(segments[0]))
+        and any(_fold(colon.group(1)).startswith(form) for form in forms)
+    ):
         # "Paramore: Misery Business [OFFICIAL VIDEO]"
-        if any(_fold(colon.group(1)).startswith(form) for form in forms):
-            has_prefix = True
-            segments = [colon.group(2).strip()]
+        has_prefix = True
+        segments = [colon.group(2).strip()]
 
     # "Other Artist - Song (Official Video)": the leading part names a collaborator, not the song. Only a
     # bracketed marker counts, since "Song - Artist One-Take Music Video" is a song with an uploader credit.
